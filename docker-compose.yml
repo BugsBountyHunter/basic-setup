@@ -1,0 +1,291 @@
+services:
+  # ============================================================
+  # RABBITMQ - Message Queue & Message Broker
+  # ============================================================
+  # Connection: AMQP (amqp://admin:password@localhost:5672)
+  # Management UI: http://localhost:15672 (admin/password)
+  # Use for: Async task queues, pub/sub messaging
+  # ============================================================
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672" # AMQP protocol port (for applications)
+      - "15672:15672" # Management UI port
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=password
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - rabbitmq_logs:/var/log/rabbitmq
+    restart: unless-stopped
+
+  # ============================================================
+  # POSTGRES - Relational Database
+  # ============================================================
+  # Connection: postgresql://postgres:postgres@localhost:5432/app_db
+  # GUI: pgAdmin at http://localhost:5050 (admin@example.com/admin)
+  # CLI: psql -h localhost -U postgres -d app_db
+  # Adminer: http://localhost:8083 (select PostgreSQL)
+  # Use for: Structured data, transactions, complex queries
+  # ============================================================
+  postgres:
+    image: postgres:16
+    container_name: postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-app_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d $POSTGRES_DB -U $POSTGRES_USER"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================
+  # REDIS - In-Memory Cache & Data Store
+  # ============================================================
+  # Connection: redis://:redis@localhost:6379
+  # GUI: Redis Commander at http://localhost:8082 (no auth needed)
+  # CLI: redis-cli -a redis
+  # Use for: Caching, sessions, real-time data, pub/sub
+  # ============================================================
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "6379:6379"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis}
+    command:
+      [
+        "sh",
+        "-c",
+        'redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"',
+      ]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test:
+        ["CMD-SHELL", "redis-cli -a $REDIS_PASSWORD ping | grep PONG || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================
+  # MONGODB - NoSQL Document Database
+  # ============================================================
+  # Connection: mongodb://mongo:mongo@localhost:27017
+  # GUI: MongoDB Express at http://localhost:8081 (admin/admin)
+  # CLI: mongosh -u mongo -p mongo --authenticationDatabase admin
+  # Adminer: http://localhost:8083 (select MongoDB)
+  # Use for: Unstructured data, JSON documents, rapid development
+  # ============================================================
+  mongo:
+    image: mongo:7
+    container_name: mongo
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-mongo}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-mongo}
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'mongosh --quiet -u "$${MONGO_INITDB_ROOT_USERNAME}" -p "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin --eval ''db.runCommand({ ping: 1 })'' || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================
+  # JMETER - Load & Performance Testing Tool
+  # ============================================================
+  # GUI: Not headless by default, use for command-line testing
+  # Run tests: docker exec jmeter jmeter -n -t /tests/test-plan.jmx -l /results/results.jtl
+  # View results: Copy from /results or use: docker cp jmeter:/results ./local-results
+  # Use for: Load testing, performance benchmarking, stress testing
+  # ============================================================
+  jmeter:
+    image: egaillardon/jmeter:latest
+    container_name: jmeter
+    user: "0:0"
+    environment:
+      - DISPLAY=:99
+    volumes:
+      - jmeter_tests:/tests
+      - jmeter_results:/results
+    command: ["tail", "-f", "/dev/null"]
+    restart: unless-stopped
+
+  # ============================================================
+  # INFLUXDB - Time-Series Database
+  # ============================================================
+  # Connection: http://localhost:8086
+  # API: /write, /query, /api/v2/ endpoints
+  # Auth: admin / adminpassword
+  # Use for: Metrics storage, time-series data, monitoring data
+  # ============================================================
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: influxdb
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: ${INFLUXDB_INIT_MODE:-setup}
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_USERNAME:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_PASSWORD:-adminpassword}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-myorg}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-jmeter}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:-mytoken}
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================
+  # GRAFANA - Metrics & Dashboards Visualization
+  # ============================================================
+  # Web UI: http://localhost:3000 (admin/admin)
+  # Data Source: InfluxDB (http://influxdb:8086, org: myorg, token: mytoken)
+  # Use for: Visualize metrics, create dashboards, alerts, monitoring
+  # ============================================================
+  grafana:
+    image: grafana/grafana:10.4.1
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_INSTALL_PLUGINS: grafana-clock-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    depends_on:
+      - influxdb
+
+  # ============================================================
+  # PGADMIN - PostgreSQL Management GUI
+  # ============================================================
+  # Web UI: http://localhost:5050 (admin@example.com/admin)
+  # Setup: Add Server > Host: postgres, Port: 5432, User: postgres, Password: postgres
+  # Use for: Manage Postgres databases, run queries, view schemas
+  # ============================================================
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:80/misc/ping || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    depends_on:
+      - postgres
+
+  # ============================================================
+  # MONGODB EXPRESS - MongoDB Management GUI
+  # ============================================================
+  # Web UI: http://localhost:8081 (admin/admin)
+  # Pre-configured to connect to MongoDB container
+  # Use for: View databases, create collections, manage documents
+  # ============================================================
+  mongo-express:
+    image: mongo-express:latest
+    container_name: mongo-express
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: ${MONGO_EXPRESS_URL:-mongodb://mongo:mongo@mongo:27017}
+      ME_CONFIG_BASICAUTH_USERNAME: ${ME_CONFIG_USERNAME:-admin}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${ME_CONFIG_PASSWORD:-admin}
+    restart: unless-stopped
+    depends_on:
+      - mongo
+
+  # ============================================================
+  # REDIS COMMANDER - Redis Management GUI
+  # ============================================================
+  # Web UI: http://localhost:8082 (no authentication needed)
+  # Pre-configured with auto-connect to Redis with password
+  # Use for: Browse keys, inspect data, monitor performance
+  # ============================================================
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: redis-commander
+    ports:
+      - "8082:8081"
+    environment:
+      REDIS_HOSTS: local:redis:6379:0:${REDIS_PASSWORD:-redis}
+    restart: unless-stopped
+    depends_on:
+      - redis
+
+  # ============================================================
+  # ADMINER - Universal Database Management Tool
+  # ============================================================
+  # Web UI: http://localhost:8083
+  # Supports: PostgreSQL, MongoDB, MySQL, and more
+  # Login: Select system type, then enter credentials
+  #   - Postgres: Server: postgres, User: postgres, Password: postgres, Database: app_db
+  #   - MongoDB: Server: mongo, User: mongo, Password: mongo, Database: admin
+  # Use for: Quick database browsing and querying without pre-setup
+  # ============================================================
+  adminer:
+    image: adminer:latest
+    container_name: adminer
+    ports:
+      - "8083:8080"
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - mongo
+
+volumes:
+  rabbitmq_data:
+  rabbitmq_logs:
+  postgres_data:
+  redis_data:
+  mongo_data:
+  jmeter_tests:
+  jmeter_results:
+  influxdb_data:
+  influxdb_config:
+  grafana_data:
+  pgadmin_data:

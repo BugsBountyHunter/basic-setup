@@ -1,0 +1,81 @@
+# Environment Variables (Keep secrets out of version control)
+.env
+.env.local
+.env.*.local
+.env.production
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.iml
+
+# Node.js / npm
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+venv/
+env/
+.Python
+
+# Docker
+.docker/
+docker-compose.override.yml
+
+# JMeter results and test artifacts
+jmeter_results/
+jmeter_tests/
+*.jtl
+*.log
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+.~*
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Coverage reports
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# IDE workspace files
+.workspace
+.project
+.classpath
+
+# Misc
+*.pid
+.env.*.js
