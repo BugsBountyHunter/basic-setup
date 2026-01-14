@@ -21,17 +21,49 @@ services:
     restart: unless-stopped
 
   # ============================================================
-  # POSTGRES - Relational Database
+  # POSTGRES 15 - Relational Database
+  # ============================================================
+  # Connection: postgresql://postgres:postgres@localhost:5431/app_db_15
+  # GUI: pgAdmin at http://localhost:5050 (admin@example.com/admin)
+  # CLI: psql -h localhost -p 5431 -U postgres -d app_db_15
+  # pg_dump: pg_dump -h localhost -p 5431 -U postgres app_db_15
+  # Adminer: http://localhost:8083 (select PostgreSQL, server: postgres15:5432)
+  # Use for: PostgreSQL 15 specific features, version compatibility testing
+  # ============================================================
+  postgres15:
+    image: postgres:15
+    container_name: postgres15
+    ports:
+      - "5431:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES15_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES15_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES15_DB:-app_db_15}
+    volumes:
+      - postgres15_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -d ${POSTGRES15_DB:-app_db_15} -U ${POSTGRES15_USER:-postgres}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================
+  # POSTGRES 16 - Relational Database
   # ============================================================
   # Connection: postgresql://postgres:postgres@localhost:5432/app_db
   # GUI: pgAdmin at http://localhost:5050 (admin@example.com/admin)
   # CLI: psql -h localhost -U postgres -d app_db
-  # Adminer: http://localhost:8083 (select PostgreSQL)
+  # Adminer: http://localhost:8083 (select PostgreSQL, server: postgres16:5432)
   # Use for: Structured data, transactions, complex queries
   # ============================================================
-  postgres:
+  postgres16:
     image: postgres:16
-    container_name: postgres
+    container_name: postgres16
     ports:
       - "5432:5432"
     environment:
@@ -42,6 +74,38 @@ services:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -d $POSTGRES_DB -U $POSTGRES_USER"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================================
+  # POSTGRES 17 - Relational Database (Latest Version)
+  # ============================================================
+  # Connection: postgresql://postgres:postgres@localhost:5433/app_db_17
+  # GUI: pgAdmin at http://localhost:5050 (admin@example.com/admin)
+  # CLI: psql -h localhost -p 5433 -U postgres -d app_db_17
+  # pg_dump: pg_dump -h localhost -p 5433 -U postgres app_db_17
+  # Adminer: http://localhost:8083 (select PostgreSQL, server: postgres17:5432)
+  # Use for: PostgreSQL 17 specific features, version compatibility testing
+  # ============================================================
+  postgres17:
+    image: postgres:17
+    container_name: postgres17
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES17_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES17_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES17_DB:-app_db_17}
+    volumes:
+      - postgres17_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -d ${POSTGRES17_DB:-app_db_17} -U ${POSTGRES17_USER:-postgres}",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -193,7 +257,8 @@ services:
   # PGADMIN - PostgreSQL Management GUI
   # ============================================================
   # Web UI: http://localhost:5050 (admin@example.com/admin)
-  # Setup: Add Server > Host: postgres, Port: 5432, User: postgres, Password: postgres
+  # Setup: Add Server > Host: postgres16 (port 5432) or postgres17 (port 5432)
+  #        User: postgres, Password: postgres
   # Use for: Manage Postgres databases, run queries, view schemas
   # ============================================================
   pgadmin:
@@ -217,7 +282,8 @@ services:
       retries: 5
     restart: unless-stopped
     depends_on:
-      - postgres
+      - postgres16
+      - postgres17
 
   # ============================================================
   # MONGODB EXPRESS - MongoDB Management GUI
@@ -263,7 +329,9 @@ services:
   # Web UI: http://localhost:8083
   # Supports: PostgreSQL, MongoDB, MySQL, and more
   # Login: Select system type, then enter credentials
-  #   - Postgres: Server: postgres, User: postgres, Password: postgres, Database: app_db
+  #   - Postgres 15: Server: postgres15, User: postgres, Password: postgres, Database: app_db_15
+  #   - Postgres 16: Server: postgres16, User: postgres, Password: postgres, Database: app_db
+  #   - Postgres 17: Server: postgres17, User: postgres, Password: postgres, Database: app_db_17
   #   - MongoDB: Server: mongo, User: mongo, Password: mongo, Database: admin
   # Use for: Quick database browsing and querying without pre-setup
   # ============================================================
@@ -274,13 +342,17 @@ services:
       - "8083:8080"
     restart: unless-stopped
     depends_on:
-      - postgres
+      - postgres15
+      - postgres16
+      - postgres17
       - mongo
 
 volumes:
   rabbitmq_data:
   rabbitmq_logs:
   postgres_data:
+  postgres15_data:
+  postgres17_data:
   redis_data:
   mongo_data:
   jmeter_tests:
