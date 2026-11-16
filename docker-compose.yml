@@ -136,7 +136,10 @@ services:
       - redis_data:/data
     healthcheck:
       test:
-        ["CMD-SHELL", "redis-cli -a $REDIS_PASSWORD ping | grep PONG || exit 1"]
+        [
+          "CMD-SHELL",
+          "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep PONG || exit 1",
+        ]
       interval: 10s
       timeout: 5s
       retries: 5
