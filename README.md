@@ -32,6 +32,15 @@ cp .env.example .env
 docker compose up -d
 ```
 
+Postgres 15 and 17 are opt-in (to save memory). To start them too:
+
+```bash
+docker compose --profile pg-extra up -d
+```
+
+Each service has a `mem_limit` and log rotation (10MB × 3) set in `docker-compose.yml`.
+MongoDB's WiredTiger cache is capped at 256MB and Redis at `maxmemory 256mb` (allkeys-lru).
+
 ### 3. Verify Services
 
 ```bash
