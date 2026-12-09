@@ -31,10 +31,7 @@ docker compose up -d <service>               # apply a changed service definitio
 
 ## Gotchas
 
-- **The README is out of date in places.**
-  - It calls the default Postgres service/container `postgres` (for example `docker exec postgres …` and the pgAdmin/Adminer host `postgres`). The real name is `postgres16`.
-  - Its `.env` sample shows the old dev credentials instead of `.env.example`'s placeholders.
-  - Trust `docker-compose.yml`.
+- **`docker-compose.yml` is the source of truth.** When you change a service, update the README in the same change: its services table, connection guide, `.env` variable list, and volume list. The default Postgres service/container is `postgres16`, not `postgres`.
 - **RabbitMQ credentials are hardcoded** (`admin` / `password`) in the compose file and don't come from `.env`.
 - **`MONGO_EXPRESS_URL` embeds the Mongo credentials** (`mongo:mongo`). Changing `MONGO_INITDB_ROOT_*` without updating it breaks mongo-express. Redis Commander takes its password from `REDIS_PASSWORD` through `REDIS_HOSTS`.
 - **Init-time env vars only apply when a volume is empty.** This covers the Postgres `POSTGRES_*`, Mongo `MONGO_INITDB_*` and InfluxDB `DOCKER_INFLUXDB_INIT_*` variables. Changing them in `.env` later has no effect until that service's volume is removed. `docker compose down -v` deletes all data, so confirm before running it.

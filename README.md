@@ -6,7 +6,9 @@ A comprehensive containerized development environment with databases, message qu
 
 | Service        | Port       | Type           | GUI                    | Purpose                       |
 | -------------- | ---------- | -------------- | ---------------------- | ----------------------------- |
-| **PostgreSQL** | 5432       | Database       | pgAdmin (5050)         | Relational data, transactions |
+| **PostgreSQL 16** | 5432    | Database       | pgAdmin (5050)         | Relational data, transactions |
+| **PostgreSQL 15** | 5431    | Database (opt-in) | pgAdmin (5050)      | Version compatibility testing |
+| **PostgreSQL 17** | 5433    | Database (opt-in) | pgAdmin (5050)      | Version compatibility testing |
 | **MongoDB**    | 27017      | Database       | MongoDB Express (8081) | Document storage, NoSQL       |
 | **Redis**      | 6379       | Cache/Queue    | Redis Commander (8082) | Caching, sessions, pub/sub    |
 | **RabbitMQ**   | 5672/15672 | Message Queue  | Management UI (15672)  | Async tasks, messaging        |
@@ -53,7 +55,13 @@ All services should show `Up` and healthy ones will show `(healthy)`.
 
 ## Connection Guides
 
-### PostgreSQL (Port 5432)
+> **Credentials:** the values below are the defaults `docker-compose.yml` falls back to when a variable is not set. If you copied `.env.example` to `.env`, use the values from your `.env` instead (the example file ships with `change_me` placeholders).
+>
+> Credentials passed at init time (`POSTGRES_*`, `MONGO_INITDB_*`, InfluxDB `INFLUXDB_*`) only take effect the first time a service's volume is created. To change them later, remove that service's volume.
+
+### PostgreSQL 16 (Port 5432)
+
+The default Postgres. Service and container name: `postgres16`.
 
 **Connection String:**
 
@@ -67,12 +75,12 @@ postgresql://postgres:postgres@localhost:5432/app_db
 
   - Email: `admin@example.com`
   - Password: `admin`
-  - Setup: Add Server → Host: `postgres`, Port: `5432`, User: `postgres`, Password: `postgres`
+  - Setup: Add Server → Host: `postgres16`, Port: `5432`, User: `postgres`, Password: `postgres`
 
 - **Adminer**: http://localhost:8083
 
   - Select: PostgreSQL
-  - Server: `postgres`
+  - Server: `postgres16`
   - Username: `postgres`
   - Password: `postgres`
   - Database: `app_db`
@@ -92,6 +100,30 @@ POSTGRES_DB=app_db
 
 ---
 
+### PostgreSQL 15 and 17 (Ports 5431 / 5433, opt-in)
+
+These only start with the `pg-extra` profile:
+
+```bash
+docker compose --profile pg-extra up -d
+```
+
+| Version | Service / container | Host port | Database    | Env vars (optional)  |
+| ------- | ------------------- | --------- | ----------- | -------------------- |
+| 15      | `postgres15`        | 5431      | `app_db_15` | `POSTGRES15_USER`, `POSTGRES15_PASSWORD`, `POSTGRES15_DB` |
+| 17      | `postgres17`        | 5433      | `app_db_17` | `POSTGRES17_USER`, `POSTGRES17_PASSWORD`, `POSTGRES17_DB` |
+
+Both default to user `postgres` / password `postgres`. Their env vars are not in `.env.example`; add them to `.env` to override.
+
+```bash
+psql -h localhost -p 5431 -U postgres -d app_db_15
+psql -h localhost -p 5433 -U postgres -d app_db_17
+```
+
+In pgAdmin or Adminer, use host `postgres15` or `postgres17` with port `5432` (the in-network port).
+
+---
+
 ### MongoDB (Port 27017)
 
 **Connection String:**
@@ -104,7 +136,8 @@ mongodb://mongo:mongo@localhost:27017
 
 - **MongoDB Express**: http://localhost:8081
 
-  - No login needed (pre-configured)
+  - Basic auth: `admin` / `admin` (`ME_CONFIG_USERNAME` / `ME_CONFIG_PASSWORD`)
+  - Connects to MongoDB through `MONGO_EXPRESS_URL`, which embeds the Mongo credentials. If you change `MONGO_INITDB_ROOT_*`, update it too.
   - View databases, collections, documents
 
 - **Adminer**: http://localhost:8083
@@ -175,6 +208,8 @@ amqp://admin:password@localhost:5672
   - Username: `admin`
   - Password: `password`
   - View queues, exchanges, connections
+
+These credentials are hardcoded in `docker-compose.yml` (`RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS`) and are not read from `.env`.
 
 - **CLI (with Python):**
   ```python
@@ -291,15 +326,23 @@ docker exec influxdb influx bucket list
 
 ## Environment Variables
 
-Edit `.env` to customize credentials and settings:
+Start from `.env.example` (`cp .env.example .env`) and set your own values. Every variable is optional: if it's unset, `docker-compose.yml` uses the default shown here.
 
 ```env
-# PostgreSQL
+# PostgreSQL 16 (default)
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=postgres
 POSTGRES_DB=app_db
 
-# Redis
+# PostgreSQL 15 / 17 (pg-extra profile; not in .env.example)
+POSTGRES15_USER=postgres
+POSTGRES15_PASSWORD=postgres
+POSTGRES15_DB=app_db_15
+POSTGRES17_USER=postgres
+POSTGRES17_PASSWORD=postgres
+POSTGRES17_DB=app_db_17
+
+# Redis (also used by Redis Commander)
 REDIS_PASSWORD=redis
 
 # MongoDB
@@ -307,6 +350,7 @@ MONGO_INITDB_ROOT_USERNAME=mongo
 MONGO_INITDB_ROOT_PASSWORD=mongo
 
 # InfluxDB
+INFLUXDB_INIT_MODE=setup
 INFLUXDB_USERNAME=admin
 INFLUXDB_PASSWORD=adminpassword
 INFLUXDB_ORG=myorg
@@ -321,10 +365,13 @@ GRAFANA_PASSWORD=admin
 PGADMIN_EMAIL=admin@example.com
 PGADMIN_PASSWORD=admin
 
-# MongoDB Express
+# MongoDB Express (URL must match the MongoDB credentials above)
+MONGO_EXPRESS_URL=mongodb://mongo:mongo@mongo:27017
 ME_CONFIG_USERNAME=admin
 ME_CONFIG_PASSWORD=admin
 ```
+
+RabbitMQ is the exception: its credentials are hardcoded in `docker-compose.yml`.
 
 ---
 
@@ -337,7 +384,7 @@ ME_CONFIG_PASSWORD=admin
 docker compose logs -f
 
 # Specific service
-docker compose logs -f postgres
+docker compose logs -f postgres16
 
 # Last 50 lines
 docker compose logs --tail=50 redis
@@ -358,14 +405,14 @@ docker compose down -v
 ### Restart a Service
 
 ```bash
-docker compose restart postgres
+docker compose restart postgres16
 ```
 
 ### Execute Commands Inside Container
 
 ```bash
 # PostgreSQL
-docker exec postgres psql -U postgres -d app_db -c "SELECT 1;"
+docker exec postgres16 psql -U postgres -d app_db -c "SELECT 1;"
 
 # MongoDB
 docker exec mongo mongosh -u mongo -p mongo --authenticationDatabase admin --eval "db.runCommand({ping: 1})"
@@ -383,11 +430,15 @@ docker exec rabbitmq rabbitmqctl status
 
 All data is persisted using named volumes:
 
-- `postgres_data` - PostgreSQL database files
+- `postgres_data` - PostgreSQL 16 database files
+- `postgres15_data` - PostgreSQL 15 database files
+- `postgres17_data` - PostgreSQL 17 database files
 - `mongo_data` - MongoDB database files
 - `redis_data` - Redis persistence file
 - `rabbitmq_data` - RabbitMQ data
+- `rabbitmq_logs` - RabbitMQ logs
 - `influxdb_data` - InfluxDB metrics
+- `influxdb_config` - InfluxDB configuration
 - `grafana_data` - Grafana dashboards & settings
 - `pgadmin_data` - pgAdmin server settings
 - `jmeter_tests` - Test plans
