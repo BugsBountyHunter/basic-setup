@@ -1,3 +1,10 @@
+# Shared defaults: rotate container logs so they don't grow unbounded
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # ============================================================
   # RABBITMQ - Message Queue & Message Broker
@@ -19,6 +26,8 @@ services:
       - rabbitmq_data:/var/lib/rabbitmq
       - rabbitmq_logs:/var/log/rabbitmq
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
 
   # ============================================================
   # POSTGRES 15 - Relational Database
@@ -33,6 +42,7 @@ services:
   postgres15:
     image: postgres:15
     container_name: postgres15
+    profiles: ["pg-extra"] # opt-in: docker compose --profile pg-extra up -d
     ports:
       - "5431:5432"
     environment:
@@ -47,10 +57,14 @@ services:
           "CMD-SHELL",
           "pg_isready -d ${POSTGRES15_DB:-app_db_15} -U ${POSTGRES15_USER:-postgres}",
         ]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
 
   # ============================================================
   # POSTGRES 16 - Relational Database
@@ -73,11 +87,15 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -d $POSTGRES_DB -U $POSTGRES_USER"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -d \"$${POSTGRES_DB}\" -U \"$${POSTGRES_USER}\""]
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
 
   # ============================================================
   # POSTGRES 17 - Relational Database (Latest Version)
@@ -92,6 +110,7 @@ services:
   postgres17:
     image: postgres:17
     container_name: postgres17
+    profiles: ["pg-extra"] # opt-in: docker compose --profile pg-extra up -d
     ports:
       - "5433:5432"
     environment:
@@ -106,10 +125,14 @@ services:
           "CMD-SHELL",
           "pg_isready -d ${POSTGRES17_DB:-app_db_17} -U ${POSTGRES17_USER:-postgres}",
         ]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
 
   # ============================================================
   # REDIS - In-Memory Cache & Data Store
@@ -130,17 +153,24 @@ services:
       [
         "sh",
         "-c",
-        'redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"',
+        'redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass "$${REDIS_PASSWORD}"',
       ]
     volumes:
       - redis_data:/data
     healthcheck:
       test:
-        ["CMD-SHELL", "redis-cli -a $REDIS_PASSWORD ping | grep PONG || exit 1"]
-      interval: 10s
+        [
+          "CMD-SHELL",
+          "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep PONG || exit 1",
+        ]
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 320m
+    logging: *default-logging
 
   # ============================================================
   # MONGODB - NoSQL Document Database
@@ -154,6 +184,8 @@ services:
   mongo:
     image: mongo:7
     container_name: mongo
+    # Cap WiredTiger cache (default is ~50% of the Docker VM RAM, ~1.3GB here)
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
     ports:
       - "27017:27017"
     environment:
@@ -167,10 +199,14 @@ services:
           "CMD-SHELL",
           'mongosh --quiet -u "$${MONGO_INITDB_ROOT_USERNAME}" -p "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin --eval ''db.runCommand({ ping: 1 })'' || exit 1',
         ]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 768m
+    logging: *default-logging
 
   # ============================================================
   # JMETER - Load & Performance Testing Tool
@@ -186,11 +222,14 @@ services:
     user: "0:0"
     environment:
       - DISPLAY=:99
+      - JVM_ARGS=-Xms256m -Xmx1g
     volumes:
       - jmeter_tests:/tests
       - jmeter_results:/results
     command: ["tail", "-f", "/dev/null"]
     restart: unless-stopped
+    mem_limit: 1536m
+    logging: *default-logging
 
   # ============================================================
   # INFLUXDB - Time-Series Database
@@ -217,10 +256,14 @@ services:
       - influxdb_config:/etc/influxdb2
     healthcheck:
       test: ["CMD", "influx", "ping"]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
 
   # ============================================================
   # GRAFANA - Metrics & Dashboards Visualization
@@ -246,10 +289,14 @@ services:
           "CMD-SHELL",
           "wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1",
         ]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
     depends_on:
       - influxdb
 
@@ -277,13 +324,20 @@ services:
           "CMD-SHELL",
           "wget --no-verbose --tries=1 --spider http://localhost:80/misc/ping || exit 1",
         ]
-      interval: 10s
+      interval: 30s
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
     depends_on:
-      - postgres16
-      - postgres17
+      postgres16:
+        condition: service_started
+      postgres17:
+        condition: service_started
+        required: false
 
   # ============================================================
   # MONGODB EXPRESS - MongoDB Management GUI
@@ -302,6 +356,8 @@ services:
       ME_CONFIG_BASICAUTH_USERNAME: ${ME_CONFIG_USERNAME:-admin}
       ME_CONFIG_BASICAUTH_PASSWORD: ${ME_CONFIG_PASSWORD:-admin}
     restart: unless-stopped
+    mem_limit: 192m
+    logging: *default-logging
     depends_on:
       - mongo
 
@@ -320,6 +376,8 @@ services:
     environment:
       REDIS_HOSTS: local:redis:6379:0:${REDIS_PASSWORD:-redis}
     restart: unless-stopped
+    mem_limit: 160m
+    logging: *default-logging
     depends_on:
       - redis
 
@@ -341,11 +399,19 @@ services:
     ports:
       - "8083:8080"
     restart: unless-stopped
+    mem_limit: 64m
+    logging: *default-logging
     depends_on:
-      - postgres15
-      - postgres16
-      - postgres17
-      - mongo
+      postgres15:
+        condition: service_started
+        required: false
+      postgres16:
+        condition: service_started
+      postgres17:
+        condition: service_started
+        required: false
+      mongo:
+        condition: service_started
 
 volumes:
   rabbitmq_data:
